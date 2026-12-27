@@ -63,6 +63,45 @@ func TestStaticConfinement(t *testing.T) {
 	}
 }
 
+func TestStaticRevalidation(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "index.html")
+	if err := os.WriteFile(file, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	modified := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(file, modified, modified); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path, since string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		if since != "" {
+			r.Header.Set("If-Modified-Since", since)
+		}
+		w := httptest.NewRecorder()
+		(&App{dir: dir}).serveStatic(w, r, &StaticConfig{Root: ".", SPAFallback: "index.html"})
+		if got := w.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Fatalf("%s: Cache-Control %q", path, got)
+		}
+		return w
+	}
+	for _, path := range []string{"/", "/index.html", "/missing"} {
+		if w := get(path, ""); w.Code != 200 || w.Body.String() != "old" {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	since := get("/index.html", "").Header().Get("Last-Modified")
+	if w := get("/index.html", since); w.Code != http.StatusNotModified || w.Body.Len() != 0 {
+		t.Fatalf("unchanged file: %d %s", w.Code, w.Body)
+	}
+	if err := os.WriteFile(file, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if w := get("/index.html", since); w.Code != 200 || w.Body.String() != "new" {
+		t.Fatalf("changed file: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestCGIHeaderBoundsAndStatus(t *testing.T) {
 	for _, input := range []string{"Status: 0\n\n", "Status: 999\n\n", "Status: no\n\n", "Status: 101 Switching Protocols\n\n", "X-Large: " + strings.Repeat("x", 65<<10) + "\n\n"} {
 		if _, _, err := readCGIHeaders(bufio.NewReader(strings.NewReader(input))); err == nil {

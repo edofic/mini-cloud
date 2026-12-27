@@ -98,6 +98,9 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request, c *StaticConfi
 	if typ := mime.TypeByExtension(filepath.Ext(name)); typ != "" {
 		w.Header().Set("Content-Type", typ)
 	}
+	// Files are live: without this, browsers guess how long a copy stays fresh and
+	// can mix old and new files of one app. Unchanged files still answer 304.
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 

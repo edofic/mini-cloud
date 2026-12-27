@@ -86,6 +86,8 @@ Restart defaults are `on-failure`, a `2s` delay, and five automatic attempts. Ze
 
 Files are read live. Set `root` explicitly to a directory containing only public assets: an omitted root serves from the app directory. Directories serve `index.html` when present. SPA fallback is optional and browsing defaults off. Files and followed symlinks must resolve inside `root`; escaping symlinks are rejected.
 
+Files are sent with `Cache-Control: no-cache`: browsers may keep a copy but must check it before every use, so an edited app never runs on a mix of old and new files. Unchanged files answer `304 Not Modified` without a body.
+
 ## CGI
 
 ```json
